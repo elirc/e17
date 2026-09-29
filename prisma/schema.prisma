@@ -1,0 +1,651 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum RoleKey {
+  INSTANCE_ADMIN
+  MODERATOR
+  STAFF
+  MEMBER
+  GUEST
+  BOT
+}
+
+enum PermissionCode {
+  MANAGE_USERS
+  MANAGE_SETTINGS
+  MANAGE_CATEGORIES
+  MANAGE_TAGS
+  MANAGE_CONTENT
+  MANAGE_MODERATION
+  VIEW_AUDIT_LOGS
+  SEND_PRIVATE_MESSAGES
+  CREATE_TAGS
+  BYPASS_CATEGORY_RESTRICTIONS
+}
+
+enum CategoryVisibility {
+  PUBLIC
+  MEMBERS
+  PRIVATE
+}
+
+enum TopicState {
+  OPEN
+  CLOSED
+  ARCHIVED
+}
+
+enum ReactionType {
+  LIKE
+}
+
+enum NotificationType {
+  REPLY
+  MENTION
+  LIKE
+  PRIVATE_MESSAGE
+  MODERATION_ACTION
+  SYSTEM
+}
+
+enum SubscriptionTargetType {
+  CATEGORY
+  TAG
+  TOPIC
+}
+
+enum SubscriptionLevel {
+  WATCHING
+  TRACKING
+  MUTED
+}
+
+enum BookmarkTargetType {
+  TOPIC
+  POST
+}
+
+enum FlagTargetType {
+  POST
+  TOPIC
+  MESSAGE
+}
+
+enum FlagStatus {
+  OPEN
+  REVIEWING
+  RESOLVED
+  DISMISSED
+}
+
+enum ModerationActionType {
+  HIDE_POST
+  DELETE_POST
+  RECOVER_POST
+  SILENCE_USER
+  SUSPEND_USER
+  CLOSE_TOPIC
+  PIN_TOPIC
+  UNPIN_TOPIC
+  MOVE_TOPIC
+  WARN_USER
+}
+
+enum MessageThreadType {
+  DIRECT
+  GROUP
+}
+
+enum AuditEntityType {
+  USER
+  CATEGORY
+  TAG
+  TOPIC
+  POST
+  MESSAGE
+  SITE_SETTING
+  FLAG
+  MODERATION_ACTION
+  NOTIFICATION
+}
+
+model User {
+  id                  String                @id @default(cuid())
+  username            String                @unique
+  email               String                @unique
+  displayName         String?
+  passwordHash        String
+  avatarUrl           String?
+  bio                 String?
+  website             String?
+  socialLinksJson     String?
+  timezone            String?
+  emailVerifiedAt     DateTime?
+  suspendedUntil      DateTime?
+  silencedUntil       DateTime?
+  suspensionReason    String?
+  deletedAt           DateTime?
+  postsReadCount      Int                   @default(0)
+  topicsCreatedCount  Int                   @default(0)
+  postsCreatedCount   Int                   @default(0)
+  likesGivenCount     Int                   @default(0)
+  likesReceivedCount  Int                   @default(0)
+  trustLevelLevel     Int                   @default(0)
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+  trustLevel          TrustLevel            @relation(fields: [trustLevelLevel], references: [level])
+  sessions            Session[]
+  roles               UserRole[]
+  preferences         UserPreference?
+  authoredTopics      Topic[]               @relation("TopicAuthor")
+  posts               Post[]                @relation("PostAuthor")
+  postRevisions       PostRevision[]
+  reactions           Reaction[]
+  verificationTokens  VerificationToken[]
+  passwordResetTokens PasswordResetToken[]
+  categoryMemberships CategoryMembership[]
+  moderatedCategories CategoryModerator[]
+  categoriesCreated   Category[]            @relation("CategoryCreator")
+  tagsCreated         Tag[]                 @relation("TagCreator")
+  flagsReported       Flag[]                @relation("FlagReporter")
+  flagsResolved       Flag[]                @relation("FlagResolver")
+  moderationActions   ModerationAction[]    @relation("ModeratorActions")
+  moderatedUsers      ModerationAction[]    @relation("ModeratedUser")
+  hiddenPosts         Post[]                @relation("PostHiddenBy")
+  deletedPosts        Post[]                @relation("PostDeletedBy")
+  auditLogs           AuditLog[]
+  notifications       Notification[]        @relation("NotificationRecipient")
+  notificationActors  Notification[]        @relation("NotificationActor")
+  createdThreads      PrivateMessageThread[] @relation("ThreadCreator")
+  messageParticipations MessageParticipant[]
+  messagesSent        PrivateMessage[]
+  trustHistoryEntries UserTrustHistory[]
+  trustHistoryActor   UserTrustHistory[]    @relation("TrustActor")
+  siteSettingsUpdated SiteSetting[]
+  uploads             Upload[]
+  subscriptions       Subscription[]
+  bookmarks           Bookmark[]
+  staffNotes          StaffNote[]           @relation("StaffNoteAuthor")
+  staffNotesAbout     StaffNote[]           @relation("StaffNoteTarget")
+}
+
+model Session {
+  id         String   @id @default(cuid())
+  token      String   @unique
+  userId     String
+  userAgent  String?
+  ipAddress  String?
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  id         String   @id @default(cuid())
+  token      String   @unique
+  userId     String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model PasswordResetToken {
+  id         String   @id @default(cuid())
+  token      String   @unique
+  userId     String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Role {
+  id          String           @id @default(cuid())
+  key         RoleKey          @unique
+  name        String
+  description String?
+  isStaff     Boolean          @default(false)
+  users       UserRole[]
+  permissions RolePermission[]
+}
+
+model Permission {
+  id    String           @id @default(cuid())
+  key   PermissionCode   @unique
+  label String
+  roles RolePermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model UserRole {
+  userId     String
+  roleId     String
+  assignedAt DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role       Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+}
+
+model TrustLevel {
+  level             Int                @id
+  name              String             @unique
+  description       String?
+  minDaysOnSite     Int                @default(0)
+  minPostsRead      Int                @default(0)
+  minLikesReceived  Int                @default(0)
+  minLikesGiven     Int                @default(0)
+  minTopicsCreated  Int                @default(0)
+  minPostsCreated   Int                @default(0)
+  canPostLinks      Boolean            @default(false)
+  canCreateTags     Boolean            @default(false)
+  canSendMessages   Boolean            @default(false)
+  canUpload         Boolean            @default(false)
+  canCreateWiki     Boolean            @default(false)
+  users             User[]
+  historyFrom       UserTrustHistory[] @relation("TrustLevelFrom")
+  historyTo         UserTrustHistory[] @relation("TrustLevelTo")
+}
+
+model UserTrustHistory {
+  id            String     @id @default(cuid())
+  userId        String
+  fromLevel     Int?
+  toLevel       Int
+  changedById   String?
+  reason        String
+  automatic     Boolean    @default(true)
+  createdAt     DateTime   @default(now())
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fromTrust     TrustLevel? @relation("TrustLevelFrom", fields: [fromLevel], references: [level])
+  toTrust       TrustLevel @relation("TrustLevelTo", fields: [toLevel], references: [level])
+  changedBy     User?      @relation("TrustActor", fields: [changedById], references: [id])
+
+  @@index([userId])
+}
+
+model UserPreference {
+  id                         String   @id @default(cuid())
+  userId                     String   @unique
+  emailDigestEnabled         Boolean  @default(false)
+  notifyOnReply              Boolean  @default(true)
+  notifyOnMention            Boolean  @default(true)
+  notifyOnLike               Boolean  @default(true)
+  notifyOnPrivateMessage     Boolean  @default(true)
+  notifyOnModeratorAction    Boolean  @default(true)
+  digestFrequency            String   @default("daily")
+  createdAt                  DateTime @default(now())
+  updatedAt                  DateTime @updatedAt
+  user                       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Category {
+  id                  String               @id @default(cuid())
+  name                String
+  slug                String               @unique
+  description         String
+  color               String               @default("#14532d")
+  visibility          CategoryVisibility   @default(PUBLIC)
+  privateGroupName    String?
+  sortOrder           Int                  @default(0)
+  minTrustLevelToPost Int                  @default(0)
+  minTrustLevelToTag  Int                  @default(1)
+  requireTagCount     Int                  @default(0)
+  createdById         String?
+  lastTopicAt         DateTime?
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  createdBy           User?                @relation("CategoryCreator", fields: [createdById], references: [id])
+  topics              Topic[]
+  moderators          CategoryModerator[]
+  members             CategoryMembership[]
+  tagRules            CategoryTagRule[]
+  moderationActions   ModerationAction[]
+
+  @@index([visibility, sortOrder])
+}
+
+model CategoryMembership {
+  categoryId String
+  userId     String
+  createdAt  DateTime @default(now())
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([categoryId, userId])
+}
+
+model CategoryModerator {
+  categoryId String
+  userId     String
+  createdAt  DateTime @default(now())
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([categoryId, userId])
+}
+
+model Tag {
+  id          String            @id @default(cuid())
+  name        String
+  slug        String            @unique
+  description String?
+  color       String            @default("#0f766e")
+  createdById String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  createdBy   User?             @relation("TagCreator", fields: [createdById], references: [id])
+  topics      TopicTag[]
+  categoryRules CategoryTagRule[]
+}
+
+model CategoryTagRule {
+  categoryId  String
+  tagId       String
+  isRequired  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  category    Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  tag         Tag      @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([categoryId, tagId])
+}
+
+model Topic {
+  id                String             @id @default(cuid())
+  title             String
+  slug              String             @unique
+  categoryId        String
+  authorId          String
+  state             TopicState         @default(OPEN)
+  pinned            Boolean            @default(false)
+  unlisted          Boolean            @default(false)
+  solved            Boolean            @default(false)
+  viewCount         Int                @default(0)
+  replyCount        Int                @default(0)
+  likeCount         Int                @default(0)
+  lastPostedAt      DateTime           @default(now())
+  closedAt          DateTime?
+  archivedAt        DateTime?
+  deletedAt         DateTime?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  category          Category           @relation(fields: [categoryId], references: [id])
+  author            User               @relation("TopicAuthor", fields: [authorId], references: [id])
+  posts             Post[]
+  tags              TopicTag[]
+  flags             Flag[]
+  notifications     Notification[]
+  moderationActions ModerationAction[]
+
+  @@index([categoryId, lastPostedAt])
+  @@index([authorId])
+}
+
+model TopicTag {
+  topicId     String
+  tagId       String
+  assignedAt  DateTime @default(now())
+  topic       Topic    @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  tag         Tag      @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([topicId, tagId])
+}
+
+model Post {
+  id             String             @id @default(cuid())
+  topicId        String
+  authorId       String
+  parentPostId   String?
+  contentMarkdown String
+  position       Int
+  isTopicStarter Boolean            @default(false)
+  editReason     String?
+  likeCount      Int                @default(0)
+  bookmarkCount  Int                @default(0)
+  hiddenAt       DateTime?
+  hiddenReason   String?
+  hiddenById     String?
+  deletedAt      DateTime?
+  deletedById    String?
+  staffOnlyAt    DateTime?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  topic          Topic              @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  author         User               @relation("PostAuthor", fields: [authorId], references: [id])
+  parentPost     Post?              @relation("PostReplies", fields: [parentPostId], references: [id])
+  replies        Post[]             @relation("PostReplies")
+  revisions      PostRevision[]
+  reactions      Reaction[]
+  flags          Flag[]
+  notifications  Notification[]
+  moderationActions ModerationAction[]
+  hiddenBy       User?              @relation("PostHiddenBy", fields: [hiddenById], references: [id])
+  deletedBy      User?              @relation("PostDeletedBy", fields: [deletedById], references: [id])
+
+  @@index([topicId, position])
+  @@index([authorId])
+}
+
+model PostRevision {
+  id              String   @id @default(cuid())
+  postId          String
+  editorId        String?
+  contentMarkdown String
+  editReason      String?
+  createdAt       DateTime @default(now())
+  post            Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  editor          User?    @relation(fields: [editorId], references: [id])
+
+  @@index([postId, createdAt])
+}
+
+model Reaction {
+  id        String       @id @default(cuid())
+  userId    String
+  postId    String
+  type      ReactionType @default(LIKE)
+  createdAt DateTime     @default(now())
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post      Post         @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, postId, type])
+}
+
+model Bookmark {
+  id         String             @id @default(cuid())
+  userId     String
+  targetType BookmarkTargetType
+  targetId   String
+  subjectKey String
+  createdAt  DateTime           @default(now())
+  user       User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, subjectKey])
+}
+
+model Subscription {
+  id         String                 @id @default(cuid())
+  userId     String
+  targetType SubscriptionTargetType
+  targetId   String
+  level      SubscriptionLevel
+  subjectKey String
+  createdAt  DateTime               @default(now())
+  updatedAt  DateTime               @updatedAt
+  user       User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, subjectKey])
+}
+
+model Notification {
+  id         String           @id @default(cuid())
+  userId     String
+  actorId    String?
+  topicId    String?
+  postId     String?
+  type       NotificationType
+  title      String
+  body       String
+  link       String
+  dedupeKey  String?
+  readAt     DateTime?
+  createdAt  DateTime         @default(now())
+  user       User             @relation("NotificationRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  actor      User?            @relation("NotificationActor", fields: [actorId], references: [id])
+  topic      Topic?           @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  post       Post?            @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model PrivateMessageThread {
+  id          String               @id @default(cuid())
+  type        MessageThreadType    @default(DIRECT)
+  subject     String?
+  createdById String
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+  createdBy   User                 @relation("ThreadCreator", fields: [createdById], references: [id])
+  participants MessageParticipant[]
+  messages    PrivateMessage[]
+}
+
+model MessageParticipant {
+  threadId    String
+  userId      String
+  isOwner     Boolean   @default(false)
+  lastReadAt  DateTime?
+  leftAt      DateTime?
+  bannedAt    DateTime?
+  createdAt   DateTime  @default(now())
+  thread      PrivateMessageThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([threadId, userId])
+}
+
+model PrivateMessage {
+  id         String               @id @default(cuid())
+  threadId   String
+  senderId   String
+  body       String
+  createdAt  DateTime             @default(now())
+  updatedAt  DateTime             @updatedAt
+  hiddenAt   DateTime?
+  thread     PrivateMessageThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  sender     User                 @relation(fields: [senderId], references: [id])
+  flags      Flag[]
+
+  @@index([threadId, createdAt])
+}
+
+model Flag {
+  id           String         @id @default(cuid())
+  targetType   FlagTargetType
+  postId       String?
+  topicId      String?
+  messageId    String?
+  reporterId   String
+  reasonCode   String
+  details      String?
+  status       FlagStatus     @default(OPEN)
+  createdAt    DateTime       @default(now())
+  resolvedAt   DateTime?
+  resolvedById String?
+  post         Post?          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  topic        Topic?         @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  message      PrivateMessage? @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  reporter     User          @relation("FlagReporter", fields: [reporterId], references: [id])
+  resolvedBy   User?         @relation("FlagResolver", fields: [resolvedById], references: [id])
+  moderationActions ModerationAction[]
+
+  @@index([status, createdAt])
+}
+
+model ModerationAction {
+  id               String               @id @default(cuid())
+  actionType       ModerationActionType
+  moderatorId      String
+  targetUserId     String?
+  targetTopicId    String?
+  targetPostId     String?
+  targetCategoryId String?
+  flagId           String?
+  reason           String
+  note             String?
+  metadataJson     String?
+  createdAt        DateTime             @default(now())
+  moderator        User                 @relation("ModeratorActions", fields: [moderatorId], references: [id])
+  targetUser       User?                @relation("ModeratedUser", fields: [targetUserId], references: [id])
+  targetTopic      Topic?               @relation(fields: [targetTopicId], references: [id], onDelete: Cascade)
+  targetPost       Post?                @relation(fields: [targetPostId], references: [id], onDelete: Cascade)
+  targetCategory   Category?            @relation(fields: [targetCategoryId], references: [id], onDelete: Cascade)
+  flag             Flag?                @relation(fields: [flagId], references: [id])
+
+  @@index([createdAt])
+}
+
+model StaffNote {
+  id           String   @id @default(cuid())
+  authorId     String
+  targetUserId String
+  body         String
+  createdAt    DateTime @default(now())
+  author       User     @relation("StaffNoteAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  targetUser   User     @relation("StaffNoteTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
+
+  @@index([targetUserId, createdAt])
+}
+
+model SiteSetting {
+  key         String   @id
+  value       String
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+  updatedBy   User?    @relation(fields: [updatedById], references: [id])
+}
+
+model Upload {
+  id          String   @id @default(cuid())
+  uploaderId  String
+  fileName    String
+  mimeType    String
+  sizeBytes   Int
+  storagePath String
+  createdAt   DateTime @default(now())
+  uploader    User     @relation(fields: [uploaderId], references: [id], onDelete: Cascade)
+}
+
+model AuditLog {
+  id         String          @id @default(cuid())
+  actorId    String?
+  entityType AuditEntityType
+  entityId   String
+  action     String
+  requestId  String?
+  metadata   String?
+  createdAt  DateTime        @default(now())
+  actor      User?           @relation(fields: [actorId], references: [id])
+
+  @@index([entityType, entityId, createdAt])
+  @@index([createdAt])
+}

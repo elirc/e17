@@ -1,0 +1,5 @@
+# Solutions and review
+
+No parent preserves the old path. Same-topic parent reaches the transaction. Cross-topic parent stops with the explicit error; missing parent stops with not-found. A closed topic fails earlier at topic-state validation. Review should require exact `topicId` comparison, no transaction on rejected parents, and unchanged counter/audit behavior for valid replies. Do not claim that this verifies notification routing or SQL constraints.
+
+For the position-three fixture, the child is created at position four. Both topic.replyCount and user.postsCreatedCount increment once. The same-topic parent is read once for the guard and once for notification preparation. With no parent id, there are no parent lookups. A closed topic stops before posting rules and parent validation; a query failure propagates unchanged before the transaction opens. The membership guard does not ensure parent visibility, nor does it lock a parent row. A senior-level review should distinguish these remaining policy and concurrency questions from the bounded invariant actually repaired.
